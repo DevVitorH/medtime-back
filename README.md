@@ -27,6 +27,38 @@ Dois ajustes de uma linha no front (a data "de hoje" precisa ir também ao marca
 - `src/controllers/MedController.js`: `api.post(\`/api/medicamentos/${id}/tomar?data=${HOJE}\`)`
 - `src/services/mock.js`: regex `/^\/api\/medicamentos\/(\d+)\/tomar(\?.*)?$/`
 
+## Publicar no Render (Docker + PostgreSQL)
+A pasta tem um `Dockerfile` em duas etapas (compila com Maven/JDK 17 e roda só com o JRE 17). Não precisa de Maven no Render.
+1. **Banco:** no Render, *New > PostgreSQL* (plano gratuito). Anote, da *Internal Database URL*
+   (`postgresql://USUARIO:SENHA@HOST/BANCO`), o host, o banco, o usuário e a senha.
+2. **API:** *New > Web Service*, conecte o repositório do `medtime-back` e escolha **Language: Docker**
+   (o Render acha o `Dockerfile` na raiz). Mesma região do banco.
+3. **Variáveis de ambiente** (*Environment*), nunca no Git:
+
+   | Variável | Valor |
+   |---|---|
+   | `DB_HOST` | host da URL interna (ex.: `dpg-xxxx-a`) |
+   | `DB_PORT` | `5432` |
+   | `DB_NAME` | nome do banco |
+   | `DB_USER` / `DB_PASSWORD` | usuário e senha do banco |
+   | `DB_PARAMS` | vazio na URL interna; `?sslmode=require` se usar a URL externa |
+   | `APP_CORS_ORIGINS` | endereço do site na Netlify, sem barra no fim (ex.: `https://medtime.netlify.app`). Várias origens: separe por vírgula |
+   | `GEMINI_API_KEY` | chave do Google Gemini (opcional; sem ela o assistente responde 503 com mensagem amigável) |
+
+   `PORT` não precisa: o Render define sozinho e a API lê em `server.port=${PORT:8080}`.
+4. **Primeiro start:** o `spring.jpa.hibernate.ddl-auto=update` cria as tabelas no banco vazio. O endereço da API
+   fica como `https://NOME.onrender.com` (use no app: `EXPO_PUBLIC_API_URL`).
+5. **Plano gratuito dorme** depois de um tempo sem acesso; o primeiro pedido pode levar cerca de 1 minuto.
+   O app espera até 60 s e mostra "Acordando o servidor, só um instante...".
+
+Fuso: o servidor na nuvem roda em UTC, mas o código usa sempre `config/Fuso` (America/Fortaleza) para "hoje" e "agora".
+
+Testar a imagem no PC (com o Postgres local):
+```
+docker build -t medtime-api .
+docker run --rm -p 8080:8080 --env-file .env -e DB_HOST=host.docker.internal medtime-api
+```
+
 ## Dívida técnica (opcional)
 O produto se chama **MedTime**, mas alguns identificadores técnicos mantêm o nome antigo de propósito, para não
 quebrar a API nem o banco perto da entrega: o pacote `br.com.viverbem`, a classe `ViverBemApplication`, o
